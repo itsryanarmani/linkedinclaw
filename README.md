@@ -1,4 +1,23 @@
-# linkedinclaw 🔗 — Mirror your own LinkedIn account into SQLite; search it locally
+# linkedinclaw
+
+Mirror your own LinkedIn account into local SQLite and search it offline.
+
+## Install
+
+Not published or Homebrew-tapped yet, and there are no GitHub releases. Build from source
+with Go `1.26+`:
+
+```bash
+git clone https://github.com/pooriaarab/linkedinclaw.git
+cd linkedinclaw
+go build -o bin/linkedinclaw ./cmd/linkedinclaw
+./bin/linkedinclaw --version
+```
+
+Examples below assume `linkedinclaw` is on `PATH`. If you built from source without
+installing it, replace `linkedinclaw` with `./bin/linkedinclaw`.
+
+## Why
 
 `linkedinclaw` mirrors your own LinkedIn account into local SQLite so you can search
 your profile, connections, conversations, own posts, saved posts, and followed
@@ -17,86 +36,7 @@ Scope is explicitly **own-account only**. This is a personal-data-export tool in
 same spirit as Google Takeout or `yt-dlp` — using your own authenticated session to
 read your own data — not a mass-scraping or evasion tool. See [Safety](#safety).
 
-## What It Does
-
-- pulls your profile, 1st-degree connections, conversations, and messages from the
-  Voyager internal API over your own cookie session
-- pulls your own authored posts, saved/bookmarked posts, and followed companies
-- imports a LinkedIn GDPR data export zip into the same tables the API sync populates
-  (reconciliation, not a separate schema)
-- maintains FTS5 search indexes over message, post, and saved-post body text for fast
-  local search
-- publishes and imports private Git-backed archive snapshots for read-only access from
-  other machines
-- browses the full local archive in a shared terminal explorer UI
-- exposes `status`, `metadata`, `diagnostics`, and `doctor` for local launchers,
-  automation, and `crawlctl` discovery
-- runs a fixed conservative request-rate cap (20 requests/minute) with exponential
-  backoff on Voyager `429`/`999`, deferring a stuck category instead of aborting the
-  whole sync
-- keeps per-category incremental cursors so routine `sync` only fetches new data;
-  `sync --full` forces a complete historical pull
-
-`sync` defaults to `--source both`: it runs the Voyager API sync, then scans your
-Downloads folder for an unimported GDPR export zip and reports it. Use `--source api`
-for API-only or `--source export` for zip-only import.
-
-## Requirements
-
-- Go `1.26+`
-- a LinkedIn account you can sign into by hand, plus its `li_at` and `JSESSIONID`
-  session cookies
-- the `agent-browser` skill/CLI on `PATH` for `linkedinclaw login` and
-  `linkedinclaw export request`, which drive a real Chrome profile
-- optional: the companion Chrome extension under `extension/` for passive cookie
-  refresh, so scheduled syncs keep working long-term without re-running `login`
-
-### Session credentials
-
-Token resolution (env first, then OS keyring):
-
-1. `LINKEDINCLAW_LI_AT` and `LINKEDINCLAW_JSESSIONID` env vars (both must be set)
-2. OS keyring item `linkedinclaw` / `li_at` and `linkedinclaw` / `jsessionid`
-
-> The keyring path currently shells out to the macOS `security` command, so it is
-> **macOS-only** for now. On other OSes, set both env vars.
-
-Fastest path:
-
-```bash
-linkedinclaw login      # opens Chrome, you sign in + complete 2FA by hand
-linkedinclaw doctor     # shows where credentials were resolved from
-```
-
-Or store them directly in the keyring:
-
-```bash
-security add-generic-password -U -s linkedinclaw -a li_at      -w "$LINKEDINCLAW_LI_AT"
-security add-generic-password -U -s linkedinclaw -a jsessionid -w "$LINKEDINCLAW_JSESSIONID"
-```
-
-`li_at` is long-lived (roughly a year); `JSESSIONID` rotates, which is what the
-companion extension keeps fresh.
-
-Default runtime paths follow OS conventions via crawlkit. On macOS everything lives
-under `~/Library/Application Support/linkedinclaw/` (database, config, logs), and the
-companion extension's `session.json` fallback is written there too (mode `0600`).
-
-## Install
-
-Not published or Homebrew-tapped yet. Build from source:
-
-```bash
-git clone https://github.com/pooriaarab/linkedinclaw.git
-cd linkedinclaw
-go build -o bin/linkedinclaw ./cmd/linkedinclaw
-./bin/linkedinclaw --version
-```
-
-Examples below assume `linkedinclaw` is on `PATH`. If you built from source without
-installing it, replace `linkedinclaw` with `./bin/linkedinclaw`.
-
-## Quick Start
+## Usage
 
 ```bash
 linkedinclaw login              # open Chrome and complete sign-in + 2FA by hand
@@ -125,9 +65,9 @@ linkedinclaw mirror subscribe https://github.com/example/linkedin-archive.git
 linkedinclaw search "onboarding"
 ```
 
-## Commands
+### Commands
 
-### `login`
+#### `login`
 
 Opens LinkedIn in a real Chrome profile via the `agent-browser` skill and waits for you
 to complete sign-in and any 2FA/challenge by hand. Once `linkedin.com` shows an
@@ -143,7 +83,7 @@ you press Enter, it prints `login not detected -- run linkedinclaw login again o
 you've finished signing in.` Re-run after you finish signing in. (`li_at` is long-lived,
 so this is rare — roughly once a year.)
 
-### `sync`
+#### `sync`
 
 Refreshes SQLite from one or both archive sources.
 
@@ -175,7 +115,7 @@ Deferred categories and found export zips are reported in the run summary.
 
 `--source export` needs no LinkedIn credentials, so it works without `login`.
 
-### `export`
+#### `export`
 
 `export import <zip>` parses a LinkedIn GDPR export zip and upserts its rows into the
 same tables the API sync populates, tagging rows `source='export'` where the API does
@@ -195,10 +135,10 @@ file. There is no email polling.
 linkedinclaw export request
 ```
 
-> The `agent-browser` driver for `export request` is not wired up yet; for now it points
-> you at the manual request URL. `export import` is fully implemented.
+> `export request` opens the data-export settings page in Chrome through `agent-browser`
+> and waits for you to submit the request by hand. `export import` is fully implemented.
 
-### `search`
+#### `search`
 
 Searches message, post, and saved-post body text. FTS5 is the only mode.
 
@@ -211,7 +151,7 @@ Runs three FTS5 `MATCH` queries across `messages_fts`, `posts_fts`, and
 `saved_posts_fts`, unions them in application code, and returns matches ranked by FTS5
 `rank` with a snippet. Plain-text output is `[kind] urn: snippet`.
 
-### `messages`
+#### `messages`
 
 Lists messages filtered by participant and time window.
 
@@ -228,7 +168,7 @@ Notes:
 - joins `messages` to `conversations` and `connections`; a sender with no stored
   connection row falls back to its sender URN
 
-### `tui`
+#### `tui`
 
 Opens the shared crawlkit terminal explorer over the full local archive.
 
@@ -239,7 +179,7 @@ linkedinclaw tui
 Connections, conversations, messages, own posts, saved posts, and followed companies are
 all mapped into the explorer's lanes. It reuses crawlkit's explorer UI as-is.
 
-### `mirror`
+#### `mirror`
 
 Git-backed archive publish/subscribe via crawlkit's mirror package.
 
@@ -262,7 +202,7 @@ that puts this instance into read-only subscribe mode. `publish` copies the loca
 SQLite database into the archive directory, cleans `-wal`/`-shm` sidecars, commits, and
 pushes only when there are actual changes.
 
-### `doctor`
+#### `doctor`
 
 Checks config, credentials, Voyager auth, and DB + FTS wiring.
 
@@ -274,7 +214,7 @@ Reports the credential source (env vars vs keyring) and verifies all three FTS t
 exist, then prints a `passed/total` summary. An auth-rejected response tells you to
 `run linkedinclaw login` rather than silently producing an empty archive.
 
-### `status`
+#### `status`
 
 Shows local archive status and item counts.
 
@@ -286,7 +226,7 @@ linkedinclaw status --json
 Reports counts for connections, messages, posts, saved posts, and companies followed,
 plus the database path and size.
 
-### `metadata`
+#### `metadata`
 
 Prints the application manifest `crawlctl` uses for discovery.
 
@@ -294,7 +234,7 @@ Prints the application manifest `crawlctl` uses for discovery.
 linkedinclaw metadata --json
 ```
 
-### `diagnostics`
+#### `diagnostics`
 
 Runs the same checks as `doctor` but as structured pass/fail output for automation and
 CI.
@@ -303,13 +243,80 @@ CI.
 linkedinclaw diagnostics --json
 ```
 
-### `check-update`
+#### `check-update`
 
-Checks GitHub for a newer linkedinclaw release.
+Checks GitHub for a newer linkedinclaw release. While the repo has no GitHub releases,
+it exits with `github returned 404 Not Found`.
 
 ```bash
 linkedinclaw check-update
 ```
+
+## How it works
+
+- pulls your profile, 1st-degree connections, conversations, and messages from the
+  Voyager internal API over your own cookie session
+- pulls your own authored posts, saved/bookmarked posts, and followed companies
+- imports a LinkedIn GDPR data export zip into the same tables the API sync populates
+  (reconciliation, not a separate schema)
+- maintains FTS5 search indexes over message, post, and saved-post body text for fast
+  local search
+- publishes and imports private Git-backed archive snapshots for read-only access from
+  other machines
+- browses the full local archive in a shared terminal explorer UI
+- exposes `status`, `metadata`, `diagnostics`, and `doctor` for local launchers,
+  automation, and `crawlctl` discovery
+- runs a fixed conservative request-rate cap (20 requests/minute) with exponential
+  backoff on Voyager `429`/`999`, deferring a stuck category instead of aborting the
+  whole sync
+- keeps per-category incremental cursors so routine `sync` only fetches new data;
+  `sync --full` forces a complete historical pull
+
+`sync` defaults to `--source both`: it runs the Voyager API sync, then scans your
+Downloads folder for an unimported GDPR export zip and reports it. Use `--source api`
+for API-only or `--source export` for zip-only import.
+
+### Requirements
+
+- Go `1.26+`
+- a LinkedIn account you can sign into by hand, plus its `li_at` and `JSESSIONID`
+  session cookies
+- the `agent-browser` skill/CLI on `PATH` for `linkedinclaw login` and
+  `linkedinclaw export request`, which drive a real Chrome profile
+- optional: the companion Chrome extension under `extension/` for passive cookie
+  refresh, so scheduled syncs keep working long-term without re-running `login`
+
+#### Session credentials
+
+Token resolution (env first, then OS keyring):
+
+1. `LINKEDINCLAW_LI_AT` and `LINKEDINCLAW_JSESSIONID` env vars (both must be set)
+2. OS keyring item `linkedinclaw` / `li_at` and `linkedinclaw` / `jsessionid`
+
+> The keyring path currently shells out to the macOS `security` command, so it is
+> **macOS-only** for now. On other OSes, set both env vars.
+
+Fastest path:
+
+```bash
+linkedinclaw login      # opens Chrome, you sign in + complete 2FA by hand
+linkedinclaw doctor     # shows where credentials were resolved from
+```
+
+Or store them directly in the keyring:
+
+```bash
+security add-generic-password -U -s linkedinclaw -a li_at      -w "$LINKEDINCLAW_LI_AT"
+security add-generic-password -U -s linkedinclaw -a jsessionid -w "$LINKEDINCLAW_JSESSIONID"
+```
+
+`li_at` is long-lived (roughly a year); `JSESSIONID` rotates, which is what the
+companion extension keeps fresh.
+
+Default runtime paths follow OS conventions via crawlkit. On macOS everything lives
+under `~/Library/Application Support/linkedinclaw/` (database, config, logs), and the
+companion extension's `session.json` fallback is written there too (mode `0600`). On
+Linux, `doctor` and `status` report the config and database under `~/.config/linkedinclaw/`.
 
 ## Safety
 
@@ -356,3 +363,13 @@ working long-term without an agent session re-running `login`. It is fully optio
 user who only wants occasional manual syncs never needs it. Install steps and the
 explicit list of what it does and does not do are in
 [`extension/README.md`](extension/README.md).
+
+## Contributing
+
+Contribution guidelines are inherited from the
+[pooriaarab/.github](https://github.com/pooriaarab/.github) repository. Open an issue
+first, then send one pull request for it; see `AGENTS.md` for the pull request rules.
+
+## License
+
+[MIT](LICENSE)
